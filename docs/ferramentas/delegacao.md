@@ -39,7 +39,7 @@ agy -p "<pedido com objetivo, arquivos e critério de aceite>" \
 - Ele também gera e edita imagem pela cota do plano: peça "use sua ferramenta de geração de imagem" e passe a pasta com `--add-dir`.
 - No modo de permissão automático, o classificador do Claude Code pode barrar a chamada ao agy. Libere `Bash(agy:*)` nas permissões.
 
-### Várias contas ao mesmo tempo (só macOS)
+### Várias contas ao mesmo tempo (macOS, Linux e WSL)
 
 Trocar só o `HOME` não separa as contas, porque o login fica no Keychain, num item único. O [scripts/agy-conta.sh](../../scripts/agy-conta.sh) roda o agy num sandbox que proíbe o acesso ao Keychain. Assim cada conta usa o arquivo de token do próprio `HOME`:
 
@@ -48,7 +48,7 @@ scripts/agy-conta.sh conta2 --logar
 scripts/agy-conta.sh conta2 -p "..." --model <id> --add-dir <repo>
 ```
 
-No Windows não existe `sandbox-exec`. Use uma conta só, ou um usuário do Windows por conta.
+No Linux o agy já guarda o token no arquivo do HOME, então o script só troca o HOME (e desliga o dbus). No Windows, rode dentro do WSL. Repositório próprio, com passo a passo: [revezamento-agy](https://github.com/gabrielkashimarki/revezamento-agy).
 
 ### Revezar contas e pular a que ficou sem cota
 
@@ -64,7 +64,7 @@ AGY_CONTAS="principal conta2 conta3" scripts/agy-rodar.sh \
 - Se a saída trouxer "Individual quota reached", tenta a próxima conta. O pedido ganha um aviso para conferir `git status` e `git diff` antes de começar, porque a conta anterior pode ter deixado trabalho pela metade.
 - Sai com 75 quando nenhuma conta tem cota e o modelo.
 - Sem `AGY_CONTAS`, usa `principal` mais as pastas `~/agy-*`. Sem `--model`, usa `AGY_MODELO`, que por padrão é `gemini-3.8-flash-high`.
-- Sem `agy-conta` (Windows, Linux), roda o agy direto numa conta só.
+- Sem `agy-conta` (Windows fora do WSL), roda o agy direto numa conta só.
 
 A cota volta em algumas horas. Conta que esgotou continua na lista e é pulada até voltar.
 
