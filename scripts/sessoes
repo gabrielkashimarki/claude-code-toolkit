@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Busca de texto completo nas sessoes antigas do Claude Code (ideia do session_search do Hermes).
+
+  sessoes buscar "termo ou frase" [-n 10]   indexa o que mudou e busca
+  sessoes ler <id-da-sessao> [-q termo]     mostra as falas de uma sessao (ou so as que batem)
+  sessoes indexar                            so atualiza o indice
+
+Indexa so o texto do usuario e do assistente (sem saida de ferramenta) de
+~/.claude/projects/*/*.jsonl, num SQLite FTS5 em ~/.cache/sessoes-claude/indice.db.
+"""
+import json, os, sqlite3, sys, glob, argparse
+
+RAIZ = os.path.expanduser("~/.claude/projects")
+DB = os.path.expanduser("~/.cache/sessoes-claude/indice.db")
+MAX_TEXTO = 4000  # por fala; o resto e ruido de colagem
+
+
+def conectar():
+    os.makedirs(os.path.dirname(DB), exist_ok=True)
+    c = sqlite3.connect(DB)
+    c.executescript("""
+      create table if not exists arquivos(caminho text primary key, mtime real);
+      create virtual table if not exists falas using fts5(
+        sessao unindexed, projeto unindexed, quando unindexed, papel unindexed, texto,
+        tokenize = 'unicode61 remove_diacritics 2');
+    """)
+    return c
+
+
+def textos(linha):
+    m = linha.get("message") or {}
+    conteudo = m.get("content")
+    if isinstance(conteudo, str):
+        yield conteudo
+    elif isinstance(conteudo, list):
+        for p in conteudo:
+            if isinstance(p, dict) and p.get("type") == "text":
+                yield p.get("text", "")
+
+
+def indexar(c):
+    vistos = dict(c.execute("select caminho, mtime from arquivos"))
+    novos = 0
+    for caminho in glob.glob(os.path.join(RAIZ, "*", "*.jsonl")):
+        mt = os.path.getmtime(caminho)
+        if vistos.get(caminho) == mt:
+            continue
+        sessao = os.path.basename(caminho)[:-6]
+        projeto = os.path.basename(os.path.dirname(caminho))
+        c.execute("delete from falas where sessao = ?", (sessao,))
+        linhas = []
+        with open(caminho, encoding="utf-8", errors="ignore") as f:
+            for bruta in f:
+                if '"type":"user"' not in bruta and '"type":"assistant"' not in bruta:
+                    continue
+                try:
+                    l = json.loads(bruta)
+                except ValueError:
+                    continue
+                if l.get("type") not in ("user", "assistant") or l.get("isMeta"):
+                    continue
+                for t in textos(l):
+                    t = t.strip()
+                    # pula lembrete de sistema e saida de comando colada pelo harness
+                    if t and not t.startswith(("<system-reminder", "<local-command", "<command-")):
+                        linhas.append((sessao, projeto, l.get("timestamp", "")[:16], l["type"], t[:MAX_TEXTO]))
+        c.executemany("insert into falas values (?,?,?,?,?)", linhas)
+        c.execute("insert or replace into arquivos values (?,?)", (caminho, mt))
+        novos += 1
+    c.commit()
+    return novos
+
+
+def buscar(c, termo, n):
+    q = termo if any(ch in termo for ch in '"*') or " OR " in termo else '"' + termo.replace('"', "") + '"'
+    # snippet() nao roda com group by no SQLite: agrupa por sessao aqui
+    sql = """select sessao, projeto, quando, snippet(falas, 4, '[', ']', ' … ', 18)
+             from falas where falas match ? order by rank limit 2000"""
+    grupos = {}
+    for sessao, projeto, quando, trecho in c.execute(sql, (q,)):
+        g = grupos.setdefault(sessao, [projeto, quando, 0, trecho])
+        g[1] = min(g[1], quando)
+        g[2] += 1
+    for sessao, (projeto, quando, qtd, trecho) in list(grupos.items())[:n]:
+        print(f"{quando}  {sessao}  ({qtd} falas)  {projeto.replace(os.path.expanduser('~').replace('/', '-'), '~') or '~'}")
+        print(f"    {trecho.replace(chr(10), ' ')}")
+
+
+def ler(c, sessao, termo):
+    if termo:
+        rows = c.execute("select quando, papel, texto from falas where sessao = ? and falas match ? order by rowid",
+                         (sessao, '"' + termo.replace('"', "") + '"'))
+    else:
+        rows = c.execute("select quando, papel, texto from falas where sessao = ? order by rowid", (sessao,))
+    for quando, papel, texto in rows:
+        print(f"--- {quando} {papel}\n{texto[:1500]}\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("buscar"); b.add_argument("termo"); b.add_argument("-n", type=int, default=10)
+    r = sub.add_parser("ler"); r.add_argument("sessao"); r.add_argument("-q", default="")
+    sub.add_parser("indexar")
+    a = ap.parse_args()
+    c = conectar()
+    novos = indexar(c)
+    if a.cmd == "indexar":
+        print(f"{novos} arquivos (re)indexados")
+    elif a.cmd == "buscar":
+        buscar(c, a.termo, a.n)
+    else:
+        ler(c, a.sessao, a.q)
+
+
+if __name__ == "__main__":
+    main()

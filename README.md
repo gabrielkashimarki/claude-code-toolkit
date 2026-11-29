@@ -89,14 +89,15 @@ Comandos de instalação, opcionais e o que não roda no Windows: [docs/01-pre-r
 docs/            pré-requisitos, como funciona, catálogo de ferramentas
 prompts/         prompts para colar no agente
 templates/       AGENTS.md, CLAUDE.md, settings.json, .mcp.json, manifesto, Next + Supabase, regras de ESLint
-hooks/           handoff automático por tamanho de contexto (Node, sem dependência)
+hooks/           handoff automático por tamanho de contexto; aprendizado.mjs (revisão em segundo plano que grava skill ou memória a cada 40 ferramentas)
 skills/          skills próprias: handoff-auto, humanizer-ptbr
-scripts/         doctor.mjs (confere a máquina), validar.mjs (CI do kit), agy-conta.sh e agy-rodar.sh (contas agy)
+scripts/         doctor.mjs (confere a máquina), validar.mjs (CI do kit), sessoes (busca FTS5 nas sessões antigas), agy-conta.sh e agy-rodar.sh (contas agy)
 ```
 
 ## Créditos e licença
 
 - Estrutura, prompts de setup, projeto existente, limpeza, revisão em painel, revisão e auditoria de segurança, manifesto, regras de ESLint e a convenção de 3 a 8 revisões adaptados do [vibe-coding-toolkit](https://github.com/soumatheusgomes/vibe-coding-toolkit), Copyright (c) 2026 Matheus Gomes, MIT.
+- `aprendizado.mjs` e `sessoes` adaptam ideias do [Hermes Agent](https://github.com/NousResearch/hermes-agent), da Nous Research, MIT.
 - `humanizer-ptbr` deriva do [humanizer](https://github.com/blader/humanizer), de blader, MIT.
 - Plugins e skills de terceiros não são copiados para cá: o kit aponta a fonte oficial e cada um segue a licença própria.
 
